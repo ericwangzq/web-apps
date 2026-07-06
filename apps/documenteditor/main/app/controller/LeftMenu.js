@@ -252,6 +252,13 @@ define([
                 else this.clickSaveAsFormat(undefined, undefined, true);
                 break;
             case 'print': this.api.asc_Print(new Asc.asc_CDownloadOptions(null, Common.Utils.isChrome || Common.Utils.isOpera || Common.Utils.isGecko && Common.Utils.firefoxVersion>86)); break;
+            // self-office:通知宿主弹本地文件选择框(docs/RECIPES.md 配方 E2)。
+            // 选择框展示期间背景应停在文件 tab,只有真正选中文件后宿主才会整页跳转,
+            // 所以这里不能走默认的"点击即关闭菜单"逻辑
+            case 'open-local':
+                close_menu = false;
+                Common.Gateway.sendInfo({openLocalFile: true});
+                break;
             case 'exit': Common.NotificationCenter.trigger('goback'); break;
             case 'edit':
                 this.getApplication().getController('Statusbar').setStatusCaption(this.requestEditRightsText);

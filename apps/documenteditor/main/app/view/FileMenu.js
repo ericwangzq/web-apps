@@ -506,6 +506,22 @@ define([
                 !this.panels['printpreview'] && (this.panels['printpreview'] = printPanel.render(this.$el.find('#panel-print')));
             }
 
+            // self-office: web 版"打开本地文件"入口,点击经 Gateway 通知宿主弹选择框上传(docs/RECIPES.md 配方 E2)
+            if (!Common.Controllers.Desktop.isActive() && this.$el.find('#fm-btn-selfoffice-open').length<1) {
+                $('<li id="fm-btn-selfoffice-open" class="fm-btn"/>').insertBefore($('#fm-btn-recent', this.$el));
+                this.items.push(
+                    new Common.UI.MenuItem({
+                        el      : $('#fm-btn-selfoffice-open', this.$el),
+                        action  : 'open-local',
+                        caption : this.btnOpenLocalCaption,
+                        canFocused: false,
+                        dataHint: 1,
+                        dataHintDirection: 'left-top',
+                        dataHintOffset: [-2, 22],
+                        iconCls: 'menu__icon btn-open'
+                    }));
+            }
+
             if ( Common.Controllers.Desktop.isActive()) {
                 if (this.$el.find('#fm-btn-local-open').length<1) {
                     $('<li id="fm-btn-local-open" class="fm-btn"/>').insertBefore($('#fm-btn-recent', this.$el));
@@ -745,6 +761,7 @@ define([
         btnSaveCopyAsCaption    : 'Save Copy as...',
         btnExitCaption          : 'Exit',
         btnFileOpenCaption      : 'Open...',
+        btnOpenLocalCaption     : 'Open local file...',
         btnCloseEditor          : 'Close File',
         ariaFileMenu            : 'File menu'
     }, DE.Views.FileMenu || {}));

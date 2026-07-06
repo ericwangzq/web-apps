@@ -2203,6 +2203,7 @@
   "DE.Views.FileMenu.btnHelpCaption": "Help",
   "DE.Views.FileMenu.btnHistoryCaption": "Version History",
   "DE.Views.FileMenu.btnInfoCaption": "Info",
+  "DE.Views.FileMenu.btnOpenLocalCaption": "Open local file...",
   "DE.Views.FileMenu.btnPrintCaption": "Print",
   "DE.Views.FileMenu.btnProtectCaption": "Protect",
   "DE.Views.FileMenu.btnRecentFilesCaption": "Open Recent",
