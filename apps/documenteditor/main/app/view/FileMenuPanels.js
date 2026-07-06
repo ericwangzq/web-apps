@@ -428,6 +428,10 @@ define([], function () {
                 '<tr class="edit quick-access">',
                     '<td colspan="2"><button type="button" class="btn btn-text-default" id="fms-btn-customize-quick-access" style="width:auto;display:inline-block;padding-right:10px;padding-left:10px;" data-hint="2" data-hint-direction="bottom" data-hint-offset="medium"><%= scope.txtCustomizeQuickAccess %></button></div></td>',
                 '</tr>',
+                '<tr>',
+                    '<td><label><%= scope.strUiLanguage %></label></td>',
+                    '<td><span id="fms-cmb-ui-language"></span></td>',
+                '</tr>',
                 '<tr class="edit">',
                     '<td><label><%= scope.strUnit %></label></td>',
                     '<td><span id="fms-cmb-unit"></span></td>',
@@ -752,6 +756,22 @@ define([], function () {
                 dataHintOffset: 'big'
             });
 
+            this.cmbUiLanguage = new Common.UI.ComboBox({
+                el          : $markup.findById('#fms-cmb-ui-language'),
+                style       : 'width: 160px;',
+                restoreMenuHeightAndTop: true,
+                menuStyle   : 'min-width:100%;',
+                editable    : false,
+                cls         : 'input-group-nr',
+                data        : [
+                    { value: 'en', displayValue: 'English' },
+                    { value: 'zh', displayValue: '简体中文' }
+                ],
+                dataHint: '2',
+                dataHintDirection: 'bottom',
+                dataHintOffset: 'big'
+            });
+
             this.cmbMacros = new Common.UI.ComboBox({
                 el          : $markup.findById('#fms-cmb-macros'),
                 style       : 'width: 160px;',
@@ -1008,6 +1028,9 @@ define([], function () {
             this.cmbFontRender.setValue(item ? item.get('value') : 0);
             this._fontRender = this.cmbFontRender.getValue();
 
+            item = this.cmbUiLanguage.store.findWhere({value: Common.Locale.getCurrentLanguage()});
+            this.cmbUiLanguage.setValue(item ? item.get('value') : 'en');
+
             value = Common.Utils.InternalSettings.get("de-settings-cachemode");
             item = this.cmbFontRender.store.findWhere({value: 'custom'});
             item && value && item.set('checked', !!value);
@@ -1151,6 +1174,11 @@ define([], function () {
                 if (this._oldUnits !== this.cmbUnit.getValue())
                     Common.NotificationCenter.trigger('settings:unitschanged', this);
             }
+
+            // 界面语言运行期不可重翻译,通知宿主持久化偏好并整页重载
+            var uilang = this.cmbUiLanguage.getValue();
+            if (uilang && uilang !== Common.Locale.getCurrentLanguage())
+                Common.Gateway.sendInfo({uiLanguage: uilang});
         },
 
         fillShowChanges: function(fastmode) {
