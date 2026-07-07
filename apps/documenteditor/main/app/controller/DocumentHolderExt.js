@@ -89,6 +89,377 @@ define([], function () {
                 }
                 this.api.asc_registerCallback('onPluginContextMenu',                 _.bind(this.onPluginContextMenu, this));
             }
+
+            // self-office:划词悬浮工具栏(docs/RECIPES.md 配方 C)。
+            // 事件选型的三个决策都对应真实踩过的坑,勿随手改回去(详见配方 C):
+            // 1. 用 Pointer Events(pointerup/pointerdown)而非 mouse 事件:引擎在
+            //    现代浏览器下优先用 pointer 通道接管输入(sdk-all.js 有
+            //    onpointerdown/onpointerup 绑定)并 preventDefault,按规范这会抑制
+            //    整条"兼容性鼠标事件流"——mousedown/mousemove/mouseup 在真实
+            //    交互中从头到尾不会派发(连 document 捕获层都收不到)。而手动
+            //    dispatchEvent 合成的 MouseEvent 不属于兼容流、不受抑制,导致
+            //    脚本化测试全部通过、真实鼠标全挂,曾长时间掩盖此问题。
+            // 2. 用捕获阶段(第三参 true):引擎处理事件时会 stopPropagation,
+            //    冒泡阶段的祖先监听器收不到。
+            // 3. 不要求事件 target 是 <canvas>:引擎 setPointerCapture 后事件会
+            //    重定向,释放点也可能落在滚动条/光标层等元素上,改用
+            //    "排除自家浮层"的过滤方式。
+            if (this.mode && this.mode.isEdit === true) {
+                var dhEl = this.documentHolder.cmpEl,
+                    me = this;
+                var isOwnOverlay = function(e) {
+                    return !!$(e.target).closest('#selection-toolbar-container, .dropdown-menu, .asc-window').length;
+                };
+                var upEvent = window.PointerEvent ? 'pointerup' : 'mouseup',
+                    downEvent = window.PointerEvent ? 'pointerdown' : 'mousedown';
+                dhEl.get(0).addEventListener(upEvent, function(e) {
+                    if (isOwnOverlay(e)) return;
+                    // 等引擎先处理完本次事件、更新选区后再查询(onContextMenu L302 同款延时)
+                    setTimeout(function() {
+                        var text = me.api && me.api.asc_GetSelectedText && me.api.asc_GetSelectedText();
+                        if (text) {
+                            var offset = Common.Utils.getOffset(dhEl);
+                            me.showSelectionToolbar(e.pageX - offset.left, e.pageY - offset.top);
+                        } else {
+                            me.hideSelectionToolbar();
+                        }
+                    }, 10);
+                }, true);
+                dhEl.get(0).addEventListener(downEvent, function(e) {
+                    if (!isOwnOverlay(e)) me.hideSelectionToolbar();
+                }, true);
+                // 滚动后浮层位置失效,直接隐藏
+                dhEl.get(0).addEventListener('wheel', function() {
+                    me.hideSelectionToolbar();
+                }, true);
+            }
+        };
+
+        // ===== self-office:划词悬浮工具栏(docs/RECIPES.md 配方 C)=====
+        // 单行浮动格式工具栏:字体/字号/BIU/文字色/高亮/格式刷/bullets/样式/评论。
+        // 组件配置与应用 API 全部照抄主工具栏(view/Toolbar.js + controller/Toolbar.js),
+        // 文案复用主工具栏 view 实例的现有 l10n 属性。
+
+        dh.createSelectionToolbar = function() {
+            var me = this,
+                documentHolder = me.documentHolder,
+                toolbarController = me.getApplication().getController('Toolbar'),
+                tb = toolbarController && toolbarController.getView('Toolbar');
+            if (!tb) return null;
+
+            var sep = '<div style="width:1px;height:20px;background-color:var(--border-toolbar,#cbcbcb);margin:0 4px;flex-shrink:0;"></div>';
+            var container = $('<div id="selection-toolbar-container" style="position:absolute;z-index:1001;display:none;align-items:center;white-space:nowrap;padding:2px 4px;' +
+                'background-color:var(--background-toolbar,#f7f7f7);border:1px solid var(--border-toolbar,#cbcbcb);border-radius:3px;box-shadow:0 4px 12px rgba(0,0,0,.15);">' +
+                '<span id="id-seltb-fontname"></span>' +
+                '<span id="id-seltb-fontsize" style="margin-left:2px;"></span>' +
+                sep +
+                '<span id="id-seltb-bold"></span><span id="id-seltb-italic"></span><span id="id-seltb-underline"></span>' +
+                '<span id="id-seltb-fontcolor"></span><span id="id-seltb-highlight"></span>' +
+                sep +
+                '<span id="id-seltb-copystyle"></span><span id="id-seltb-markers"></span><span id="id-seltb-styles"></span>' +
+                (me.mode.canComments ? sep + '<span id="id-seltb-comment"></span>' : '') +
+                '</div>');
+            documentHolder.cmpEl.find('#id_main_view').append(container);
+
+            // 字体(用 fillFonts 加载,而非直接塞 store——fillFonts 内部会
+            // 加载字体缩略图 sprite 到 this.spriteThumbs,直接塞 store 会在
+            // 下拉打开时因 spriteThumbs 未初始化抛 TypeError,见配方已知问题)
+            me.cmbSelFontName = new Common.UI.ComboBoxFonts({
+                el: container.find('#id-seltb-fontname'),
+                cls: 'input-group-nr',
+                style: 'width: 100px;',
+                menuCls: 'scrollable-menu',
+                menuStyle: 'min-width: 325px;',
+                store: new Common.Collections.Fonts(),
+                hint: tb.tipFontName
+            });
+            me.cmbSelFontName.fillFonts(tb.cmbFontName.store);
+            me.cmbSelFontName.on('selected', function(combo, record) {
+                record && record.name && me.api && me.api.put_TextPrFontName(record.name);
+                me.editComplete();
+            });
+
+            // 字号(data 从主工具栏拷贝;只支持下拉选择,不支持手输,见配方已知局限)
+            me.cmbSelFontSize = new Common.UI.ComboBox({
+                el: container.find('#id-seltb-fontsize'),
+                cls: 'input-group-nr',
+                style: 'width: 45px;',
+                menuCls: 'scrollable-menu',
+                menuStyle: 'min-width: 55px;max-height: 454px;',
+                data: tb.cmbFontSize.store.toJSON(),
+                hint: tb.tipFontSize
+            });
+            me.cmbSelFontSize.on('selected', function(combo, record) {
+                record && me.api && me.api.put_TextPrFontSize(parseFloat(record.value));
+                me.editComplete();
+            });
+
+            // B / I / U
+            var mkToggle = function(id, icon, hint, apply) {
+                var btn = new Common.UI.Button({
+                    parentEl: container.find(id),
+                    cls: 'btn-toolbar',
+                    iconCls: 'toolbar__icon ' + icon,
+                    enableToggle: true,
+                    hint: hint
+                });
+                btn.on('click', function(b) {
+                    me.api && apply(b.pressed);
+                    me.editComplete();
+                });
+                return btn;
+            };
+            me.btnSelBold = mkToggle('#id-seltb-bold', 'btn-bold', tb.textBold, function(p){ me.api.put_TextPrBold(p); });
+            me.btnSelItalic = mkToggle('#id-seltb-italic', 'btn-italic', tb.textItalic, function(p){ me.api.put_TextPrItalic(p); });
+            me.btnSelUnderline = mkToggle('#id-seltb-underline', 'btn-underline', tb.textUnderline, function(p){ me.api.put_TextPrUnderline(p); });
+
+            // 文字颜色(setMenu 自动生成主题调色板,controller/Toolbar.js L3359 同款)
+            me.btnSelFontColor = new Common.UI.ButtonColored({
+                parentEl: container.find('#id-seltb-fontcolor'),
+                cls: 'btn-toolbar',
+                iconCls: 'toolbar__icon btn-fontcolor',
+                split: true,
+                menu: true,
+                auto: true,
+                hint: tb.tipFontColor
+            });
+            me.btnSelFontColor.setMenu();
+            me.btnSelFontColor.currentColor = tb.btnFontColor.currentColor || '000000';
+            me.btnSelFontColor.setColor((typeof(me.btnSelFontColor.currentColor) == 'object') ? me.btnSelFontColor.currentColor.color : me.btnSelFontColor.currentColor);
+            var applyFontColor = function(color) {
+                if (me.api)
+                    me.api.put_TextColor(color.isAuto ? color.color : Common.Utils.ThemeColor.getRgbColor((typeof(color) == 'object') ? color.color : color));
+                me.editComplete();
+            };
+            me.btnSelFontColor.on('color:select', function(btn, color) {
+                btn.currentColor = color;
+                btn.setColor((typeof(color) == 'object') ? (color.isAuto ? '000' : color.color) : color);
+                applyFontColor(color);
+            });
+            me.btnSelFontColor.on('click', function(btn) {
+                applyFontColor(btn.currentColor || '000000');
+            });
+
+            // 高亮色(16 色固定调色板,view/Toolbar.js L3336 同款)
+            me.btnSelHighlight = new Common.UI.ButtonColored({
+                parentEl: container.find('#id-seltb-highlight'),
+                cls: 'btn-toolbar',
+                iconCls: 'toolbar__icon btn-highlight',
+                split: true,
+                hint: tb.tipHighlightColor,
+                menu: new Common.UI.Menu({
+                    style: 'min-width: 100px;',
+                    items: [
+                        {template: _.template('<div id="id-seltb-menu-highlight" style="width: 145px; display: inline-block;" class="palette-large"></div>')},
+                        {caption: '--'},
+                        me.mnuSelHighlightTransparent = new Common.UI.MenuItem({
+                            caption: tb.strMenuNoFill,
+                            checkable: true
+                        })
+                    ]
+                })
+            });
+            me.btnSelHighlight.currentColor = tb.btnHighlightColor.currentColor || 'FFFF00';
+            me.btnSelHighlight.setColor(me.btnSelHighlight.currentColor);
+            me.mnuSelHighlightPicker = new Common.UI.ThemeColorPalette({
+                el: container.find('#id-seltb-menu-highlight'),
+                colors: [
+                    'FFFF00', '00FF00', '00FFFF', 'FF00FF', '0000FF', 'FF0000', '00008B', '008B8B',
+                    '006400', '800080', '8B0000', '808000', 'FFFFFF', 'D3D3D3', 'A9A9A9', '000000'
+                ],
+                value: 'FFFF00',
+                dynamiccolors: 0,
+                themecolors: 0,
+                effects: 0,
+                columns: 4,
+                outerMenu: {menu: me.btnSelHighlight.menu, index: 0, focusOnShow: true}
+            });
+            me.btnSelHighlight.setPicker(me.mnuSelHighlightPicker);
+            me.btnSelHighlight.menu.setInnerMenu([{menu: me.mnuSelHighlightPicker, index: 0}]);
+            me.mnuSelHighlightPicker.on('select', function(picker, color) {
+                me.selToolbarSetMarker(color);
+            });
+            me.mnuSelHighlightTransparent.on('click', function() {
+                me.selToolbarSetMarker('transparent');
+            });
+            me.btnSelHighlight.on('click', function(btn) {
+                me.selToolbarSetMarker(btn.currentColor || 'FFFF00');
+            });
+
+            // 格式刷(刷目标的 canvas mousedown 会顺带隐藏本工具栏)
+            me.btnSelCopyStyle = new Common.UI.Button({
+                parentEl: container.find('#id-seltb-copystyle'),
+                cls: 'btn-toolbar',
+                iconCls: 'toolbar__icon btn-copystyle',
+                enableToggle: true,
+                hint: tb.tipCopyStyle
+            });
+            me.btnSelCopyStyle.on('click', function(btn) {
+                me.api && me.api.SetPaintFormat(btn.pressed ? 1 : 0);
+            });
+
+            // bullets(presets 复用主工具栏 _markersArr,预览由引擎绘制)
+            me.btnSelMarkers = new Common.UI.Button({
+                parentEl: container.find('#id-seltb-markers'),
+                cls: 'btn-toolbar',
+                iconCls: 'toolbar__icon ' + (!Common.UI.isRTL() ? 'btn-setmarkers' : 'btn-setmarkers-rtl'),
+                split: true,
+                hint: tb.tipMarkers,
+                menu: new Common.UI.Menu({
+                    cls: 'shifted-left',
+                    style: 'min-width: 145px',
+                    items: [{template: _.template('<div id="id-seltb-menu-markers" class="menu-markers" style="width: 153px;"></div>')}]
+                })
+            });
+            var markersArr = tb._markersArr || [],
+                markersTips = [tb.textNone, tb.tipMarkersFRound, tb.tipMarkersHRound, tb.tipMarkersFSquare, tb.tipMarkersStar,
+                               tb.tipMarkersArrow, tb.tipMarkersCheckmark, tb.tipMarkersFRhombus, tb.tipMarkersDash];
+            me.mnuSelMarkersPicker = new Common.UI.DataView({
+                el: container.find('#id-seltb-menu-markers'),
+                parentMenu: me.btnSelMarkers.menu,
+                outerMenu: {menu: me.btnSelMarkers.menu, index: 0},
+                restoreHeight: 290,
+                delayRenderTips: true,
+                scrollAlwaysVisible: true,
+                store: new Common.UI.DataViewStore(_.map(markersArr, function(info, idx) {
+                    return {id: 'id-seltb-markers-' + idx, numberingInfo: info, skipRenderOnChange: true, tip: markersTips[idx]};
+                })),
+                itemTemplate: _.template('<div id="<%= id %>" class="item-markerlist"></div>')
+            });
+            me.btnSelMarkers.menu.setInnerMenu([{menu: me.mnuSelMarkersPicker, index: 0}]);
+            me.btnSelMarkers.menu.on('show:after', function(menu, e) {
+                if (!(e && e.target === e.currentTarget)) return;
+                var arr = [];
+                me.mnuSelMarkersPicker.store.each(function(item) {
+                    arr.push({numberingInfo: JSON.parse(item.get('numberingInfo')), divId: item.get('id')});
+                });
+                me.api && arr.length && me.api.SetDrawImagePreviewBulletForMenu(arr, 0);
+            });
+            me.mnuSelMarkersPicker.on('item:click', function(picker, itemView, record) {
+                record && me.api && me.api.put_ListTypeCustom(JSON.parse(record.get('numberingInfo')));
+                me.editComplete();
+            });
+            me.btnSelMarkers.on('click', function() {
+                me.api && me.api.put_ListTypeCustom(JSON.parse('{"Type":"bullet"}'));
+                me.editComplete();
+            });
+
+            // 样式(每次打开从主工具栏样式库取引擎生成的预览图重建)
+            me.btnSelStyles = new Common.UI.Button({
+                parentEl: container.find('#id-seltb-styles'),
+                cls: 'btn-toolbar',
+                iconCls: 'toolbar__icon btn-styles',
+                hint: documentHolder.textSelToolbarStyles,
+                menu: new Common.UI.Menu({
+                    cls: 'shifted-left scrollable-menu',
+                    maxHeight: 320,
+                    items: []
+                })
+            });
+            me.btnSelStyles.menu.on('show:before', function(menu) {
+                for (var i = menu.items.length - 1; i >= 0; i--)
+                    menu.removeItem(menu.items[i]);
+                var store = tb.listStyles && tb.listStyles.menuPicker && tb.listStyles.menuPicker.store;
+                store && store.each(function(rec) {
+                    menu.addItem(new Common.UI.MenuItem({
+                        template: _.template('<a tabindex="-1" type="menuitem"><div style="background-image:url(<%= options.imageUrl %>);width:104px;height:40px;background-repeat:no-repeat;"></div></a>'),
+                        imageUrl: rec.get('imageUrl'),
+                        hint: rec.get('title'),
+                        value: rec.get('title')
+                    }).on('click', function(item) {
+                        me.api && me.api.put_Style(item.value);
+                        me.editComplete();
+                    }));
+                });
+            });
+
+            // 评论
+            if (me.mode.canComments) {
+                me.btnSelComment = new Common.UI.Button({
+                    parentEl: container.find('#id-seltb-comment'),
+                    cls: 'btn-toolbar',
+                    iconCls: 'toolbar__icon btn-add-comment',
+                    hint: documentHolder.addCommentText
+                });
+                me.btnSelComment.on('click', function() {
+                    me.hideSelectionToolbar();
+                    Common.NotificationCenter.trigger('app:comment:add', 'toolbar');
+                });
+            }
+
+            return container;
+        };
+
+        dh.selToolbarSetMarker = function(strcolor) {
+            var me = this;
+            if (strcolor && strcolor != 'transparent') {
+                me.btnSelHighlight.currentColor = strcolor;
+                me.btnSelHighlight.setColor(strcolor);
+            }
+            if (me.api) {
+                if (!strcolor || strcolor == 'transparent') {
+                    me.api.SetMarkerFormat(true, false);
+                } else {
+                    var r = strcolor[0] + strcolor[1],
+                        g = strcolor[2] + strcolor[3],
+                        b = strcolor[4] + strcolor[5];
+                    me.api.SetMarkerFormat(true, true, parseInt(r, 16), parseInt(g, 16), parseInt(b, 16));
+                }
+            }
+            me.editComplete();
+        };
+
+        dh.showSelectionToolbar = function(x, y) {
+            var me = this,
+                documentHolder = me.documentHolder,
+                container = documentHolder.cmpEl.find('#selection-toolbar-container');
+            if (container.length < 1) {
+                container = me.createSelectionToolbar();
+                if (!container) return;
+            }
+
+            // 一次性同步当前选区状态:工具栏可见期间选区不会变(任何 canvas 点击都会先隐藏)。
+            // getController 在极早期(Toolbar 尚未注册)可能返回 undefined,链式调用 getView
+            // 会直接抛异常并中断整个 mouseup 处理,导致 container 建好了却永远不 display,
+            // 因此这里必须判空,不能假设 tb 一定存在
+            var toolbarController = me.getApplication().getController('Toolbar'),
+                tb = toolbarController && toolbarController.getView('Toolbar');
+            if (tb) {
+                me.btnSelBold.toggle(tb.btnBold.isActive(), true);
+                me.btnSelItalic.toggle(tb.btnItalic.isActive(), true);
+                me.btnSelUnderline.toggle(tb.btnUnderline.isActive(), true);
+                me.btnSelCopyStyle.toggle(false, true);
+                me.cmbSelFontName.setValue(tb.cmbFontName.getRawValue ? tb.cmbFontName.getRawValue() : '');
+                me.cmbSelFontSize.setValue(tb.cmbFontSize.getRawValue ? tb.cmbFontSize.getRawValue() : '');
+            }
+
+            container.css('display', 'flex');
+            // 传入的 x/y 相对 cmpEl(#editor_sdk,含标尺),但容器的 offset parent
+            // 是 #id_main_view(绝对定位,相对 cmpEl 偏了标尺厚度),不换算会导致
+            // 工具栏整体下沉/右移一个标尺尺寸,压住当前行
+            var mainView = documentHolder.cmpEl.find('#id_main_view'),
+                dhOff = Common.Utils.getOffset(documentHolder.cmpEl),
+                mvOff = Common.Utils.getOffset(mainView);
+            x -= (mvOff.left - dhOff.left);
+            y -= (mvOff.top - dhOff.top);
+            // 指针上方居中显示,底边与指针留足一行的间距避免遮挡当前行;
+            // 上方放不下时翻到指针下方(同样让开当前行),水平越界夹回可视区
+            var w = container.outerWidth(), h = container.outerHeight(),
+                areaW = mainView.width(),
+                lineClearance = 24,
+                left = Math.min(Math.max(0, x - w / 2), Math.max(0, areaW - w)),
+                top = y - h - lineClearance;
+            if (top < 0) top = y + lineClearance;
+            container.css({left: left, top: top});
+        };
+
+        dh.hideSelectionToolbar = function() {
+            var documentHolder = this.documentHolder,
+                container = documentHolder && documentHolder.cmpEl.find('#selection-toolbar-container');
+            if (container && container.length && container.is(':visible')) {
+                container.hide();
+                Common.UI.Menu.Manager.hideAll();
+            }
         };
 
         dh.initExternalEditors = function() {
