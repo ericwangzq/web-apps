@@ -139,7 +139,7 @@ define([
                         '</section>';
 
         var templateLeftBox = '<section class="logo">' +
-                                '<div id="header-logo"><i></i></div>' +
+                                '<div id="header-logo" class="link"><i aria-label="SELFOFFICE"></i></div>' +
                             '</section>';
 
             var templateTitleBox = '<section id="box-document-title">' +
@@ -416,10 +416,19 @@ define([
             if ( me.logo )
                 me.logo.children(0).on('click', function (e) {
                     var _url = !!me.branding && !!me.branding.logo && (me.branding.logo.url!==undefined) ?
-                        me.branding.logo.url : '{{PUBLISHER_URL}}';
+                        me.branding.logo.url : '';
+                    var useCurrentWindow = me.branding && me.branding.logo && me.branding.logo.blank===false;
+                    if (!_url || _url.indexOf('{{')===0) {
+                        _url = parent.location.origin + '/';
+                        useCurrentWindow = true;
+                    }
                     if (_url) {
-                        var newDocumentPage = window.open(_url);
-                        newDocumentPage && newDocumentPage.focus();
+                        if (useCurrentWindow) {
+                            parent.location.href = _url;
+                        } else {
+                            var newDocumentPage = window.open(_url);
+                            newDocumentPage && newDocumentPage.focus();
+                        }
                     }
                 });
 

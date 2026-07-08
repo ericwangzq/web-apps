@@ -174,17 +174,25 @@
 
         i {
             cursor: pointer;
-            width: 86px;
+            width: auto;
+            min-width: 86px;
             height: 20px;
             display: inline-block;
             vertical-align: middle;
+            color: @text-normal;
+            font-size: 12px;
+            font-weight: 700;
+            font-style: normal;
+            letter-spacing: .4px;
+            line-height: 20px;
 
-            background-image: ~"url('@{common-image-const-path}/header/header-logo_s.svg')";
-            background-repeat: no-repeat;
+            &:before {
+                content: "SELFOFFICE";
+            }
         }
 
         &.logo-light i { // logo from light theme
-            background-image: ~"url('@{common-image-const-path}/header/dark-logo_s.svg')";
+            color: @text-normal;
         }
 
         &.link img {
@@ -692,5 +700,4 @@
         }
     }
 }
-
 
