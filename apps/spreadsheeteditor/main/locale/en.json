@@ -2769,6 +2769,7 @@
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strTabStyle": "Tab style",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strTheme": "Interface theme",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strThousandsSeparator": "Thousands separator",
+  "SSE.Views.FileMenuPanels.MainSettingsGeneral.strUiLanguage": "Interface language",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strUnit": "Unit of measurement",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strUseSeparatorsBasedOnRegionalSettings": "Use separators based on regional settings",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strVScroll": "Show vertical scroll bar",

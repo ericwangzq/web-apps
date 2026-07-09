@@ -357,6 +357,10 @@ define([], function () {
                     '<td colspan="2"><button type="button" class="btn btn-text-default" id="fms-btn-customize-quick-access" style="width:auto;display:inline-block;padding-right:10px;padding-left:10px;" data-hint="2" data-hint-direction="bottom" data-hint-offset="medium"><%= scope.txtCustomizeQuickAccess %></button></div></td>',
                 '</tr>',
                 '<tr>',
+                    '<td><label><%= scope.strUiLanguage %></label></td>',
+                    '<td><span id="fms-cmb-ui-language"></span></td>',
+                '</tr>',
+                '<tr>',
                     '<td><label><%= scope.strUnit %></label></td>',
                     '<td><span id="fms-cmb-unit"></span></td>',
                 '</tr>',
@@ -650,6 +654,22 @@ define([], function () {
                     { value: Common.Utils.Metric.c_MetricUnits['inch'], displayValue: this.txtInch }
                 ],
                 dataHint    : '2',
+                dataHintDirection: 'bottom',
+                dataHintOffset: 'big'
+            });
+
+            this.cmbUiLanguage = new Common.UI.ComboBox({
+                el          : $markup.findById('#fms-cmb-ui-language'),
+                style       : 'width: 160px;',
+                restoreMenuHeightAndTop: true,
+                menuStyle   : 'min-width:100%;',
+                editable    : false,
+                cls         : 'input-group-nr',
+                data        : [
+                    { value: 'en', displayValue: 'English' },
+                    { value: 'zh', displayValue: '简体中文' }
+                ],
+                dataHint: '2',
                 dataHintDirection: 'bottom',
                 dataHintOffset: 'big'
             });
@@ -1122,6 +1142,9 @@ define([], function () {
             this.cmbUnit.setValue(item ? parseInt(item.get('value')) : Common.Utils.Metric.getDefaultMetric());
             this._oldUnits = this.cmbUnit.getValue();
 
+            item = this.cmbUiLanguage.store.findWhere({value: Common.Locale.getCurrentLanguage()});
+            this.cmbUiLanguage.setValue(item ? item.get('value') : 'en');
+
             value = Common.Utils.InternalSettings.get("sse-settings-autosave");
             this.chAutosave.setValue(value == 1);
 
@@ -1335,6 +1358,11 @@ define([], function () {
                     Common.NotificationCenter.trigger('settings:unitschanged', this);
             }
 
+            // 界面语言运行期不可重翻译,通知宿主持久化偏好并整页重载
+            var uilang = this.cmbUiLanguage.getValue();
+            if (uilang && uilang !== Common.Locale.getCurrentLanguage())
+                Common.Gateway.sendInfo({uiLanguage: uilang});
+
             if (Common.UI.FeaturesManager.canChange('spellcheck') && this.mode.isEdit) {
 
                 var value = this.chIgnoreUppercase.isChecked();
@@ -1444,6 +1472,7 @@ define([], function () {
         txtMac: 'as OS X',
         txtNative: 'Native',
         strFontRender: 'Font Hinting',
+        strUiLanguage: 'Interface language',
         strUnit: 'Unit of Measurement',
         txtCm: 'Centimeter',
         txtPt: 'Point',

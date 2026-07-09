@@ -2768,6 +2768,7 @@
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strTabStyle": "选项卡样式",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strTheme": "界面主题",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strThousandsSeparator": "千位分隔符",
+  "SSE.Views.FileMenuPanels.MainSettingsGeneral.strUiLanguage": "界面语言",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strUnit": "测量单位",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strUseSeparatorsBasedOnRegionalSettings": "根据区域设置使用分隔符",
   "SSE.Views.FileMenuPanels.MainSettingsGeneral.strVScroll": "显示垂直滚动条",

@@ -2154,6 +2154,7 @@
   "PE.Views.FileMenuPanels.Settings.strStrict": "Strict",
   "PE.Views.FileMenuPanels.Settings.strTabStyle": "Tab style",
   "PE.Views.FileMenuPanels.Settings.strTheme": "Interface theme",
+  "PE.Views.FileMenuPanels.Settings.strUiLanguage": "Interface language",
   "PE.Views.FileMenuPanels.Settings.strUnit": "Unit of measurement",
   "PE.Views.FileMenuPanels.Settings.strZoom": "Default Zoom Value",
   "PE.Views.FileMenuPanels.Settings.text10Minutes": "Every 10 minutes",
